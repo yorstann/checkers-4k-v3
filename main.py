@@ -45,14 +45,16 @@ def gen(b,s):
     if not b[t] and (p*p==4 or (t//4-i//4)*s>0):m.append((i,t))
  return m
 def ap(c,mv,s):
- p=c[mv[0]];c[mv[0]]=0
+ p=c[mv[0]];c[mv[0]]=0;w=0
  for k in range(1,len(mv)):
   a=mv[k-1];z=mv[k]
   if abs(z//4-a//4)==2:
+   w=1
    r1=a//4;f1=(a%4)*2+r1%2;r2=z//4;f2=(z%4)*2+r2%2
    c[((r1+r2)//2)*4+((f1+f2)//2)//2]=0
  c[mv[-1]]=2*s if abs(p)==1 and (mv[-1]//4==7 if s>0 else mv[-1]//4==0) else p
-def ev(b):
+ return w
+def ev(b,nc):
  s=0;n=0
  for i,p in enumerate(b):
   if p:
@@ -60,25 +62,28 @@ def ev(b):
    if p>0:s+=PM[i] if p==1 else PK[i]
    else:s-=PM[MI[i]] if p==-1 else PK[i]
  if n<11:s+=s//8
+ if s>100:s-=nc*2
+ elif s<-100:s+=nc*2
  return s
 M=100000
 TT={};KL={};H={}
 NN=0;NL=25000
 class AB(Exception):pass
-def qs(b,s,a,be,pl):
+def qs(b,s,a,be,pl,nc):
  global NN
  NN+=1
  if NN>NL:raise AB
- v=s*ev(b)
+ if nc>=40:return 0
+ v=s*ev(b,nc)
  if v>=be:return be
  if v>a:a=v
- if pl>10:return a
+ if pl>20:return a
  ms=gen(b,s)
  if not ms:return -M+pl
  if abs(ms[0][1]//4-ms[0][0]//4)!=2:return a
  for mv in ms:
   c=b[:];ap(c,mv,s)
-  v=-qs(c,-s,-be,-a,pl+1)
+  v=-qs(c,-s,-be,-a,pl+1,0)
   if v>a:a=v
   if a>=be:return be
  return a
@@ -88,14 +93,15 @@ def sc(mv,pl,bm):
  if abs(mv[1]//4-mv[0]//4)==2:v+=(len(mv)-1)*100
  if mv[:2] in KL.get(pl,()):v+=300
  return v
-def sr(b,s,d,a,be,pl):
+def sr(b,s,d,a,be,pl,nc):
  global NN
  NN+=1
  if NN>NL:raise AB
+ if nc>=40:return 0
  ms=gen(b,s)
  if not ms:return -M+pl
- if d<=0:return qs(b,s,a,be,0)
- k=(tuple(b),s);e=TT.get(k);bm=None
+ if d<=0:return qs(b,s,a,be,0,nc)
+ k=(tuple(b),s,nc);e=TT.get(k);bm=None
  if e and e[0]>=d:
   if e[1]==0:return e[2]
   if e[1]==1 and e[2]>a:a=e[2]
@@ -105,8 +111,8 @@ def sr(b,s,d,a,be,pl):
  ms.sort(key=lambda mv:sc(mv,pl,bm),reverse=True)
  fl=2;bv=-M;bb=ms[0]
  for mv in ms:
-  c=b[:];ap(c,mv,s)
-  v=-sr(c,-s,d-1,-be,-a,pl+1)
+  c=b[:];w=ap(c,mv,s)
+  v=-sr(c,-s,d-1,-be,-a,pl+1,0 if w else nc+1)
   if v>bv:bv=v;bb=mv
   if v>a:
    a=v;fl=0
@@ -117,17 +123,17 @@ def sr(b,s,d,a,be,pl):
     break
  TT[k]=(d,fl,a if fl<2 else bv,bb)
  return a if fl<2 else bv
-def think(b,s):
+def think(b,s,nc):
  global NN
  ms=gen(b,s)
  if len(ms)==1:return ms[0]
  best=ms[0];NN=0
- for d in range(2,11):
+ for d in range(2,13):
   try:
    a=-M;be=M;ib=best
-   for mv in sorted(ms,key=lambda mv:sc(mv,0,None),reverse=True):
-    c=b[:];ap(c,mv,s)
-    v=-sr(c,-s,d-1,-be,-a,1)
+   for mv in sorted(ms,key=lambda mv:sc(mv,0,ib),reverse=True):
+    c=b[:];w=ap(c,mv,s)
+    v=-sr(c,-s,d-1,-be,-a,1,0 if w else nc+1)
     if v>a:a=v;ib=mv
    best=ib
   except AB:break
@@ -141,9 +147,6 @@ while True:
  g=post("/game",{})
  if g["status"]=="done":break
  while g["status"]=="your_move":
-  s=1 if g["position"].split()[1]=="b" else -1
-  b=parse(g["position"])
-  mv=think(b,s)
+  p=g["position"].split();s=1 if p[1]=="b" else -1
+  mv=think(parse(g["position"]),s,int(p[2]))
   g=post("/move",{"game":g["game"],"move":"".join(nm(x) for x in mv)})
- print(f"game {g['game']}: {g['outcome']} by {g['reason']}",file=sys.stderr)
-print(f"done: {g.get('wins')} won, {g.get('draws')} drawn, {g.get('losses')} lost",file=sys.stderr)
